@@ -1,0 +1,826 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Traffic Simulator — Cellular Automata</title>
+  <meta name="description"
+    content="An interactive single-lane traffic simulator based on the Nagel-Schreckenberg cellular automata model. Observe traffic jams emerge from simple rules." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap"
+    rel="stylesheet" />
+  <style>
+    *,
+    *::before,
+    *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    :root {
+      --bg: #1a1c22;
+      --surface: #22242d;
+      --surface2: #2a2d38;
+      --border: #353846;
+      --accent: #6c8ef5;
+      --accent2: #a78bfa;
+      --green: #4ade80;
+      --amber: #fbbf24;
+      --red: #f87171;
+      --text: #e2e4ef;
+      --muted: #8b8fa8;
+      --road-bg: #2c2e36;
+      --road-line: #3a3d4a;
+      --lane-bg: #3d4050;
+      --lane-edge: #4a4d60;
+      --radius: 10px;
+    }
+
+    body {
+      font-family: 'Inter', sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 20px 16px 40px;
+      gap: 18px;
+    }
+
+    /* ── Header ── */
+    header {
+      text-align: center;
+      animation: fadeDown .6s ease both;
+    }
+
+    header h1 {
+      font-size: clamp(1.4rem, 3vw, 2rem);
+      font-weight: 700;
+      background: linear-gradient(135deg, var(--accent), var(--accent2));
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+      letter-spacing: -.5px;
+    }
+
+    header p {
+      font-size: .8rem;
+      color: var(--muted);
+      margin-top: 4px;
+    }
+
+    /* ── Main layout ── */
+    .main-area {
+      width: 100%;
+      max-width: 1100px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      animation: fadeUp .6s .1s ease both;
+    }
+
+    /* ── Road canvas card ── */
+    .road-card {
+      background: var(--road-bg);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      overflow: hidden;
+      position: relative;
+      cursor: crosshair;
+      user-select: none;
+    }
+
+    .road-card canvas {
+      display: block;
+      width: 100%;
+    }
+
+    .road-hint {
+      position: absolute;
+      top: 6px;
+      right: 10px;
+      font-size: .68rem;
+      color: var(--muted);
+      pointer-events: none;
+      line-height: 1.6;
+      text-align: right;
+    }
+
+    /* ── Controls card ── */
+    .controls-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px 20px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 14px;
+      align-items: center;
+    }
+
+    .btn-group {
+      display: flex;
+      gap: 8px;
+    }
+
+    button {
+      font-family: 'Inter', sans-serif;
+      font-size: .8rem;
+      font-weight: 600;
+      padding: 8px 18px;
+      border: none;
+      border-radius: 6px;
+      cursor: pointer;
+      transition: all .15s ease;
+      letter-spacing: .3px;
+    }
+
+    #btn-start {
+      background: linear-gradient(135deg, #4ade80, #22c55e);
+      color: #052e16;
+    }
+
+    #btn-start:hover {
+      filter: brightness(1.1);
+      transform: translateY(-1px);
+    }
+
+    #btn-pause {
+      background: linear-gradient(135deg, var(--amber), #f59e0b);
+      color: #1c1000;
+    }
+
+    #btn-pause:hover {
+      filter: brightness(1.1);
+      transform: translateY(-1px);
+    }
+
+    #btn-reset {
+      background: linear-gradient(135deg, var(--red), #ef4444);
+      color: #fff;
+    }
+
+    #btn-reset:hover {
+      filter: brightness(1.1);
+      transform: translateY(-1px);
+    }
+
+    button:disabled {
+      opacity: .4;
+      cursor: not-allowed;
+      transform: none !important;
+    }
+
+    /* ── Slider ── */
+    .slider-wrap {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-left: auto;
+    }
+
+    .slider-wrap label {
+      font-size: .78rem;
+      color: var(--muted);
+      white-space: nowrap;
+    }
+
+    input[type=range] {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 130px;
+      height: 4px;
+      background: var(--surface2);
+      border-radius: 2px;
+      outline: none;
+    }
+
+    input[type=range]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      width: 14px;
+      height: 14px;
+      background: var(--accent);
+      border-radius: 50%;
+      cursor: pointer;
+      transition: transform .1s;
+    }
+
+    input[type=range]::-webkit-slider-thumb:hover {
+      transform: scale(1.25);
+    }
+
+    .slider-val {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: .76rem;
+      color: var(--accent);
+      min-width: 44px;
+    }
+
+    /* ── vmax badge ── */
+    .vmax-display {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 14px;
+      background: var(--surface2);
+      border-radius: 6px;
+      border: 1px solid var(--border);
+    }
+
+    .vmax-display span:first-child {
+      font-size: .72rem;
+      color: var(--muted);
+    }
+
+    #vmax-val {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 1rem;
+      font-weight: 700;
+      color: var(--accent2);
+    }
+
+    /* ── Stats grid ── */
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+    }
+
+    @media (max-width: 600px) {
+      .stats-grid {
+        grid-template-columns: repeat(2, 1fr);
+      }
+    }
+
+    .stat-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 14px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      transition: border-color .2s;
+    }
+
+    .stat-card:hover {
+      border-color: var(--accent);
+    }
+
+    .stat-label {
+      font-size: .68rem;
+      font-weight: 600;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: .08em;
+    }
+
+    .stat-value {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 1.5rem;
+      font-weight: 700;
+      color: var(--text);
+      line-height: 1;
+    }
+
+    .stat-value.green {
+      color: var(--green);
+    }
+
+    .stat-value.amber {
+      color: var(--amber);
+    }
+
+    .stat-value.red {
+      color: var(--red);
+    }
+
+    .stat-value.blue {
+      color: var(--accent);
+    }
+
+    .stat-value.purple {
+      color: var(--accent2);
+    }
+
+    /* ── Rules tooltip ── */
+    .rules-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 14px 20px;
+    }
+
+    .rules-card h3 {
+      font-size: .75rem;
+      font-weight: 700;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: .1em;
+      margin-bottom: 10px;
+    }
+
+    .rules-list {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .rule-chip {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 10px;
+      border-radius: 20px;
+      font-size: .72rem;
+      font-weight: 500;
+    }
+
+    .rule-chip .dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+
+    .chip-1 {
+      background: rgba(74, 222, 128, .12);
+      color: var(--green);
+    }
+
+    .chip-1 .dot {
+      background: var(--green);
+    }
+
+    .chip-2 {
+      background: rgba(251, 191, 36, .12);
+      color: var(--amber);
+    }
+
+    .chip-2 .dot {
+      background: var(--amber);
+    }
+
+    .chip-3 {
+      background: rgba(248, 113, 113, .12);
+      color: var(--red);
+    }
+
+    .chip-3 .dot {
+      background: var(--red);
+    }
+
+    .chip-4 {
+      background: rgba(108, 142, 245, .12);
+      color: var(--accent);
+    }
+
+    .chip-4 .dot {
+      background: var(--accent);
+    }
+
+    /* ── Animations ── */
+    @keyframes fadeDown {
+      from {
+        opacity: 0;
+        transform: translateY(-14px);
+      }
+
+      to {
+        opacity: 1;
+        transform: none;
+      }
+    }
+
+    @keyframes fadeUp {
+      from {
+        opacity: 0;
+        transform: translateY(14px);
+      }
+
+      to {
+        opacity: 1;
+        transform: none;
+      }
+    }
+  </style>
+</head>
+
+<body>
+
+  <header>
+    <h1>Traffic Simulator</h1>
+    <p>Nagel–Schreckenberg Cellular Automata Model</p>
+  </header>
+
+  <div class="main-area">
+
+    <!-- Road canvas -->
+    <div class="road-card" id="road-card">
+      <canvas id="road-canvas"></canvas>
+      <div class="road-hint">
+        Left-click: add car<br>
+        Right-click: v<sub>max</sub> −1<br>
+        Shift+Right-click: v<sub>max</sub> +1
+      </div>
+    </div>
+
+    <!-- Controls -->
+    <div class="controls-card">
+      <div class="btn-group">
+        <button id="btn-start">▶ Start</button>
+        <button id="btn-pause" disabled>⏸ Pause</button>
+        <button id="btn-reset">↺ Reset</button>
+      </div>
+
+      <div class="vmax-display">
+        <span>v<sub>max</sub></span>
+        <span id="vmax-val">5</span>
+      </div>
+
+      <div class="slider-wrap">
+        <label for="speed-slider">Speed</label>
+        <input type="range" id="speed-slider" min="50" max="1000" value="200" step="50" />
+        <span class="slider-val" id="slider-label">200ms</span>
+      </div>
+    </div>
+
+    <!-- Stats -->
+    <div class="stats-grid">
+      <div class="stat-card">
+        <span class="stat-label">Total Cars</span>
+        <span class="stat-value blue" id="stat-cars">0</span>
+      </div>
+      <div class="stat-card">
+        <span class="stat-label">Avg Velocity</span>
+        <span class="stat-value green" id="stat-avg-v">0.00</span>
+      </div>
+      <div class="stat-card">
+        <span class="stat-label">Max Velocity</span>
+        <span class="stat-value purple" id="stat-max-v">0</span>
+      </div>
+      <div class="stat-card">
+        <span class="stat-label">Jammed Cars</span>
+        <span class="stat-value red" id="stat-jammed">0</span>
+      </div>
+      <div class="stat-card">
+        <span class="stat-label">Ticks</span>
+        <span class="stat-value" id="stat-ticks">0</span>
+      </div>
+      <div class="stat-card">
+        <span class="stat-label">Flow Rate</span>
+        <span class="stat-value amber" id="stat-flow">0.000</span>
+      </div>
+    </div>
+
+    <!-- Rules summary -->
+    <div class="rules-card">
+      <h3>Nagel–Schreckenberg Rules (applied each tick)</h3>
+      <div class="rules-list">
+        <div class="rule-chip chip-1"><span class="dot"></span>Acceleration: if v &lt; v<sub>max</sub> and gap &gt; v →
+          v++</div>
+        <div class="rule-chip chip-2"><span class="dot"></span>Braking: if gap ≤ v → v = gap − 1</div>
+        <div class="rule-chip chip-3"><span class="dot"></span>Randomization: 10% chance → v− −</div>
+        <div class="rule-chip chip-4"><span class="dot"></span>Motion: advance v sites</div>
+      </div>
+    </div>
+
+  </div>
+
+  <script>
+    // ─────────────────────────────────────────────────────────────────────────────
+    // Configuration
+    // ─────────────────────────────────────────────────────────────────────────────
+    const CELL_PX = 12;   // pixels per cell
+    const LANE_H = 42;   // road lane height in pixels
+    const ROAD_PAD = 18;   // vertical padding above/below lane
+    const CAR_H = 26;   // car rectangle height
+    const CAR_W_CELLS = 1;  // car width in cells
+    const P_RANDOM = 0.10; // 10% randomisation probability
+
+    // Soft pastel car palette
+    const CAR_COLORS = [
+      '#7ec8e3', '#a8d8a8', '#f3b0c3', '#ffd6a5', '#b4a7d6',
+      '#c9e4ca', '#f8c8d4', '#aac4ff', '#ffddd2', '#d4e6b5',
+      '#ffcaaf', '#b5ead7', '#c7ceea', '#ffc8a2', '#e2b4bd'
+    ];
+
+    // ─────────────────────────────────────────────────────────────────────────────
+    // State
+    // ─────────────────────────────────────────────────────────────────────────────
+    let NUM_CELLS = 80;   // recalculated on resize
+    let cells = [];   // array of { v, color } | null
+    let vmax = 5;
+    let ticks = 0;
+    let running = false;
+    let timerId = null;
+    let interval = 200;
+    let flowPasses = 0; // cars passing a fixed monitor point per tick
+
+    const canvas = document.getElementById('road-canvas');
+    const ctx = canvas.getContext('2d');
+    const roadCard = document.getElementById('road-card');
+
+    // ─────────────────────────────────────────────────────────────────────────────
+    // Helpers
+    // ─────────────────────────────────────────────────────────────────────────────
+    function randomColor() {
+      return CAR_COLORS[Math.floor(Math.random() * CAR_COLORS.length)];
+    }
+
+    function mod(n, m) { return ((n % m) + m) % m; }
+
+    // ─────────────────────────────────────────────────────────────────────────────
+    // Initialise road
+    // ─────────────────────────────────────────────────────────────────────────────
+    function initRoad() {
+      cells = new Array(NUM_CELLS).fill(null);
+
+      // Place a traffic jam cluster in the middle third
+      const midStart = Math.floor(NUM_CELLS * 0.38);
+      const midEnd = Math.floor(NUM_CELLS * 0.62);
+
+      for (let i = midStart; i <= midEnd; i += 2) {
+        cells[i] = { v: 0, color: randomColor() };
+      }
+
+      // Scatter a few cars in the rest of the road
+      for (let i = 0; i < NUM_CELLS; i++) {
+        if (cells[i] !== null) continue;
+        if (i >= midStart - 5 && i <= midEnd + 5) continue;
+        if (Math.random() < 0.18) {
+          cells[i] = { v: Math.floor(Math.random() * (vmax + 1)), color: randomColor() };
+        }
+      }
+
+      ticks = 0;
+      flowPasses = 0;
+      updateStats();
+      render();
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────────
+    // Cellular automata step
+    // ─────────────────────────────────────────────────────────────────────────────
+    function step() {
+      const next = new Array(NUM_CELLS).fill(null);
+      const MONITOR = Math.floor(NUM_CELLS * 0.75); // flow monitor point
+
+      for (let i = 0; i < NUM_CELLS; i++) {
+        if (cells[i] === null) continue;
+
+        let v = cells[i].v;
+
+        // 1. Acceleration
+        if (v < vmax) v++;
+
+        // 2. Braking — find gap to next car
+        let gap = 0;
+        for (let d = 1; d < NUM_CELLS; d++) {
+          if (cells[mod(i + d, NUM_CELLS)] !== null) { gap = d; break; }
+        }
+        if (gap === 0) gap = NUM_CELLS; // road is empty except this car
+        if (v >= gap) v = gap - 1;
+
+        // 3. Randomisation
+        if (v > 0 && Math.random() < P_RANDOM) v--;
+
+        // Clamp
+        if (v < 0) v = 0;
+
+        // Check if this car crosses the monitor point
+        const newPos = mod(i + v, NUM_CELLS);
+        const crosses = crossesMonitor(i, newPos, MONITOR, NUM_CELLS);
+        if (crosses) flowPasses++;
+
+        // 4. Motion
+        if (next[newPos] === null) {
+          next[newPos] = { v, color: cells[i].color };
+        } else {
+          // Collision guard — park in original cell (shouldn't normally happen)
+          next[i] = { v: 0, color: cells[i].color };
+        }
+      }
+
+      cells = next;
+      ticks++;
+      updateStats();
+      render();
+    }
+
+    function crossesMonitor(from, to, monitor, N) {
+      if (from < to) return monitor > from && monitor <= to;
+      if (from > to) return monitor > from || monitor <= to; // wraps
+      return false;
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────────
+    // Render
+    // ─────────────────────────────────────────────────────────────────────────────
+    function render() {
+      const W = canvas.width;
+      const H = canvas.height;
+
+      // Background
+      ctx.fillStyle = '#2c2e36';
+      ctx.fillRect(0, 0, W, H);
+
+      // Road surface
+      const roadTop = ROAD_PAD;
+      const roadBot = H - ROAD_PAD;
+      ctx.fillStyle = '#3d4050';
+      ctx.fillRect(0, roadTop, W, roadBot - roadTop);
+
+      // Road edge lines
+      ctx.strokeStyle = '#6b7280';
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(0, roadTop); ctx.lineTo(W, roadTop); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(0, roadBot); ctx.lineTo(W, roadBot); ctx.stroke();
+
+      // Centre dashed line
+      ctx.strokeStyle = '#5a5f72';
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([18, 10]);
+      const midY = (roadTop + roadBot) / 2;
+      ctx.beginPath(); ctx.moveTo(0, midY); ctx.lineTo(W, midY); ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Cars
+      const laneTop = roadTop + (roadBot - roadTop - CAR_H) / 2;
+
+      for (let i = 0; i < NUM_CELLS; i++) {
+        if (cells[i] === null) continue;
+
+        const x = i * CELL_PX;
+        const w = CELL_PX * CAR_W_CELLS - 2;
+
+        // Shadow
+        ctx.fillStyle = 'rgba(0,0,0,.30)';
+        ctx.beginPath();
+        ctx.roundRect(x + 1, laneTop + 2, w, CAR_H, 3);
+        ctx.fill();
+
+        // Car body
+        ctx.fillStyle = cells[i].color;
+        ctx.beginPath();
+        ctx.roundRect(x, laneTop, w, CAR_H, 3);
+        ctx.fill();
+
+        // Velocity indicator strip at top of car
+        const velRatio = vmax > 0 ? cells[i].v / vmax : 0;
+        const stripCol = velRatio < 0.35 ? '#f87171' : velRatio < 0.7 ? '#fbbf24' : '#4ade80';
+        ctx.fillStyle = stripCol;
+        ctx.beginPath();
+        ctx.roundRect(x, laneTop, w, 4, [3, 3, 0, 0]);
+        ctx.fill();
+      }
+
+      // Left-to-right arrow indicator
+      ctx.fillStyle = 'rgba(255,255,255,.07)';
+      ctx.font = '11px Inter';
+      ctx.fillText('→', W - 24, midY + 4);
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────────
+    // Stats
+    // ─────────────────────────────────────────────────────────────────────────────
+    function updateStats() {
+      const cars = cells.filter(c => c !== null);
+      const total = cars.length;
+      const avgV = total > 0 ? cars.reduce((s, c) => s + c.v, 0) / total : 0;
+      const maxV = total > 0 ? Math.max(...cars.map(c => c.v)) : 0;
+      const jammed = cars.filter(c => c.v === 0).length;
+      const flowRate = ticks > 0 ? flowPasses / ticks : 0;
+
+      document.getElementById('stat-cars').textContent = total;
+      document.getElementById('stat-avg-v').textContent = avgV.toFixed(2);
+      document.getElementById('stat-max-v').textContent = maxV;
+      document.getElementById('stat-jammed').textContent = jammed;
+      document.getElementById('stat-ticks').textContent = ticks;
+      document.getElementById('stat-flow').textContent = flowRate.toFixed(3);
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────────
+    // Canvas sizing
+    // ─────────────────────────────────────────────────────────────────────────────
+    function resizeCanvas() {
+      const W = roadCard.clientWidth;
+      const H = LANE_H + ROAD_PAD * 2;
+      canvas.width = W;
+      canvas.height = H;
+
+      NUM_CELLS = Math.floor(W / CELL_PX);
+
+      // Trim or keep cells array
+      if (cells.length !== NUM_CELLS) {
+        const old = cells;
+        cells = new Array(NUM_CELLS).fill(null);
+        for (let i = 0; i < Math.min(old.length, NUM_CELLS); i++) {
+          cells[i] = old[i];
+        }
+      }
+
+      render();
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────────
+    // Loop control
+    // ─────────────────────────────────────────────────────────────────────────────
+    function startLoop() {
+      if (running) return;
+      running = true;
+      timerId = setInterval(step, interval);
+      document.getElementById('btn-start').disabled = true;
+      document.getElementById('btn-pause').disabled = false;
+    }
+
+    function pauseLoop() {
+      if (!running) return;
+      running = false;
+      clearInterval(timerId);
+      document.getElementById('btn-start').disabled = false;
+      document.getElementById('btn-pause').disabled = true;
+    }
+
+    function resetSim() {
+      pauseLoop();
+      document.getElementById('btn-start').disabled = false;
+      document.getElementById('btn-pause').disabled = true;
+      initRoad();
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────────
+    // Canvas click interactions
+    // ─────────────────────────────────────────────────────────────────────────────
+    canvas.addEventListener('click', (e) => {
+      const rect = canvas.getBoundingClientRect();
+      const x = (e.clientX - rect.left) * (canvas.width / rect.width);
+      const cell = Math.floor(x / CELL_PX);
+      if (cell < 0 || cell >= NUM_CELLS) return;
+
+      if (cells[cell] === null) {
+        cells[cell] = { v: Math.floor(vmax / 2), color: randomColor() };
+        updateStats();
+        render();
+      }
+    });
+
+    canvas.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+      if (e.shiftKey) {
+        // Shift+Right-click → increase vmax
+        vmax = Math.min(vmax + 1, 9);
+      } else {
+        // Right-click → decrease vmax
+        vmax = Math.max(vmax - 1, 1);
+        // Clamp all existing car velocities
+        cells.forEach(c => { if (c && c.v > vmax) c.v = vmax; });
+      }
+      document.getElementById('vmax-val').textContent = vmax;
+      render();
+    });
+
+    // ─────────────────────────────────────────────────────────────────────────────
+    // UI event listeners
+    // ─────────────────────────────────────────────────────────────────────────────
+    document.getElementById('btn-start').addEventListener('click', startLoop);
+    document.getElementById('btn-pause').addEventListener('click', pauseLoop);
+    document.getElementById('btn-reset').addEventListener('click', resetSim);
+
+    const speedSlider = document.getElementById('speed-slider');
+    const sliderLabel = document.getElementById('slider-label');
+
+    speedSlider.addEventListener('input', () => {
+      interval = parseInt(speedSlider.value);
+      // Invert: lower ms = faster. Map 50→fast end, 1000→slow.
+      const displayMs = 1050 - interval; // just show as delay label
+      sliderLabel.textContent = interval + 'ms';
+      if (running) {
+        clearInterval(timerId);
+        timerId = setInterval(step, interval);
+      }
+    });
+
+    // ─────────────────────────────────────────────────────────────────────────────
+    // Resize observer
+    // ─────────────────────────────────────────────────────────────────────────────
+    const ro = new ResizeObserver(() => {
+      resizeCanvas();
+    });
+    ro.observe(roadCard);
+
+    // ─────────────────────────────────────────────────────────────────────────────
+    // Boot
+    // ─────────────────────────────────────────────────────────────────────────────
+    window.addEventListener('load', () => {
+      resizeCanvas();
+      initRoad();
+    });
+  </script>
+</body>
+
+</html>
